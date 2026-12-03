@@ -3,7 +3,7 @@ import { Button } from '../ui/Button';
 import { Field } from '../ui/Field';
 import { useProfile } from '../../contexts/ProfileContext';
 import { ActivityLevel, Goal, UserProfile } from '../../types';
-import { proteinPerKg } from '../../utils/metricsUtils';
+import { proteinPerKg, calculateMetrics } from '../../utils/metricsUtils';
 import { LBS_PER_KG } from '../../utils/units';
 import { IconAdjustments, IconAlertTriangle } from '@tabler/icons-react';
 
@@ -33,6 +33,15 @@ export const EditProfilePanel: React.FC<EditProfilePanelProps> = ({ onSave }) =>
   const perDisplayUnit = (perKg: number) => (lbs ? perKg / LBS_PER_KG : perKg);
   const toPerKg = (entered: number) => (lbs ? entered * LBS_PER_KG : entered);
 
+  const steps = Number(draft.dailySteps);
+  const stepsDrive = Number.isFinite(steps) && steps > 0;
+  // calculateMetrics takes activity from dailySteps when one is set, so the
+  // dropdown stops mattering. Showing the resulting number makes that
+  // visible instead of leaving the user to wonder why nothing moved.
+  const maintenance = (() => {
+    try { return calculateMetrics(draft).tdee; } catch { return 0; }
+  })();
+
   const effectivePerKg = customProtein
     ? Number(draft.proteinPerKg) || 0
     : proteinPerKg({ ...draft, proteinPerKg: undefined });
@@ -54,6 +63,13 @@ export const EditProfilePanel: React.FC<EditProfilePanelProps> = ({ onSave }) =>
     if (!Number.isFinite(height) || height < 100 || height > 250) {
       setError('Height must be between 100 and 250 cm.'); return;
     }
+    const stepsValue = draft.dailySteps;
+    if (stepsValue !== undefined) {
+      const n = Number(stepsValue);
+      if (!Number.isFinite(n) || n < 0 || n > 50000) {
+        setError('Daily steps must be between 0 and 50,000, or blank.'); return;
+      }
+    }
     if (customProtein) {
       const perKg = Number(draft.proteinPerKg);
       if (!Number.isFinite(perKg) || perKg <= 0 || perKg > 4) {
@@ -64,6 +80,7 @@ export const EditProfilePanel: React.FC<EditProfilePanelProps> = ({ onSave }) =>
       age, heightCm: height,
       gender: draft.gender,
       activityLevel: draft.activityLevel,
+      dailySteps: draft.dailySteps === undefined ? undefined : Number(draft.dailySteps),
       goal: draft.goal,
       proteinPerKg: customProtein ? Number(draft.proteinPerKg) : undefined,
     });
@@ -79,7 +96,9 @@ export const EditProfilePanel: React.FC<EditProfilePanelProps> = ({ onSave }) =>
               <IconAdjustments size={18} className="text-nutri" /> Your details
             </h4>
             <p className="text-sm text-fg-soft mt-1.5 leading-snug">
-              {profile.activityLevel.replace(/\s*\(.*\)/, '')} · {profile.goal} ·{' '}
+              {profile.dailySteps
+                ? `${Number(profile.dailySteps).toLocaleString()} steps/day`
+                : profile.activityLevel.replace(/\s*\(.*\)/, '')} · {profile.goal} ·{' '}
               {Math.round((Number(profile.weightKg) || 0) * proteinPerKg(profile))}g protein
             </p>
           </div>
@@ -107,6 +126,24 @@ export const EditProfilePanel: React.FC<EditProfilePanelProps> = ({ onSave }) =>
           {Object.values(ActivityLevel).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
       </label>
+
+      <div>
+        <Field
+          label="Average daily steps (optional)"
+          id="edit-steps" type="number" inputMode="numeric"
+          value={draft.dailySteps === undefined ? '' : String(draft.dailySteps)}
+          onChange={(e) => {
+            const raw = e.target.value.trim();
+            set('dailySteps', raw === '' ? undefined : Number(raw));
+          }}
+          placeholder="Leave blank to use the activity level above"
+        />
+        <p className={`text-xs mt-1.5 leading-snug ${stepsDrive ? 'text-spark' : 'text-fg-mute'}`}>
+          {stepsDrive
+            ? `Using your step count — the activity level above is ignored while this is set. Maintenance: ${maintenance.toLocaleString()} kcal.`
+            : `Using the activity level above. Maintenance: ${maintenance.toLocaleString()} kcal.`}
+        </p>
+      </div>
 
       <label className="block" htmlFor="edit-goal">
         <span className="text-xs font-semibold uppercase tracking-widest text-fg-mute">Goal</span>

@@ -87,3 +87,16 @@ describe('affectsTargets', () => {
     expect(affectsTargets(sedentary, aProfile({ ...sedentary, dietaryRestrictions: [] }))).toBe(false);
   });
 });
+
+describe('daily steps are a target change', () => {
+  it('snapshots when steps change', () => {
+    // Steps override activityLevel entirely in calculateMetrics, so they move
+    // every calorie target. Omitting them silently re-scored logged days.
+    expect(affectsTargets(sedentary, aProfile({ ...sedentary, dailySteps: 12000 }))).toBe(true);
+  });
+
+  it('snapshots when steps are cleared back to the activity level', () => {
+    const withSteps = aProfile({ ...sedentary, dailySteps: 12000 });
+    expect(affectsTargets(withSteps, aProfile({ ...withSteps, dailySteps: undefined }))).toBe(true);
+  });
+});

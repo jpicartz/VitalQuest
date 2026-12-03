@@ -63,6 +63,10 @@ export const recordProfileChange = (
 /** Fields whose change alters the numbers, and so needs a snapshot. */
 const TARGET_FIELDS: (keyof UserProfile)[] = [
   'age', 'gender', 'heightCm', 'weightKg', 'activityLevel', 'goal', 'proteinPerKg',
+  // dailySteps OVERRIDES activityLevel in calculateMetrics, so it moves every
+  // calorie target. Leaving it out meant a steps change silently re-scored
+  // every day already logged, which is the exact thing this file prevents.
+  'dailySteps',
 ];
 
 /**
