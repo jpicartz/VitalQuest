@@ -47,6 +47,14 @@ export interface UserProfile {
    * hydrate cleanly; absent means kg.
    */
   weightUnit?: WeightUnit;
+  /**
+   * Manual protein target in grams per kg of bodyweight.
+   *
+   * Overrides the goal-based default. Stored per kg even when entered as
+   * g/lb, for the same reason weight is: one stored unit, converted only at
+   * the input and display edges.
+   */
+  proteinPerKg?: number;
 }
 
 // Calculated locally

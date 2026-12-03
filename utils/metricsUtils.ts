@@ -21,11 +21,35 @@ import { UserProfile, CalculatedMetrics, ActivityLevel, Goal } from '../types';
  * in a deficit it is the macro you most want to hold. Fat takes a quarter of
  * the budget; carbs are whatever remains.
  */
+/**
+ * Grams of protein per kg of bodyweight.
+ *
+ * The previous rule gave Muscle Gain 2.0 and everything else 1.6, which had it
+ * backwards for the case that matters most: protein requirements go UP in a
+ * calorie deficit, because that is when it is doing the work of protecting
+ * lean mass. Fat Loss was getting the lowest allowance in the app.
+ *
+ * Defaults sit in the evidence-based range (roughly 1.4-2.2 g/kg for active
+ * adults); 2.2 g/kg is almost exactly 1 g/lb, the figure most lifting guidance
+ * uses. An explicit `proteinPerKg` on the profile overrides all of it.
+ */
+export const proteinPerKg = (profile: UserProfile): number => {
+  const override = Number(profile?.proteinPerKg);
+  if (Number.isFinite(override) && override > 0) return Math.min(override, 4);
+
+  switch (profile?.goal) {
+    case Goal.FatLoss:     return 2.2;  // a deficit needs the MOST, not the least
+    case Goal.MuscleGain:  return 2.2;
+    case Goal.Endurance:   return 1.8;
+    default:               return 1.8;
+  }
+};
+
 export const macrosFor = (
   profile: UserProfile,
   calories: number,
 ): { protein: number; fat: number; carbs: number } => {
-  const protein = Math.round(profile.weightKg * (profile.goal === Goal.MuscleGain ? 2.0 : 1.6));
+  const protein = Math.round(profile.weightKg * proteinPerKg(profile));
   const fat = Math.round((calories * 0.25) / 9);
   // Carbs are whatever calories remain. For a heavy user in a deficit, protein
   // and fat can exceed the target on their own — clamp rather than show a

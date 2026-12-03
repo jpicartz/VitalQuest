@@ -26,10 +26,11 @@ type Over = AppOverrides & {
   onUpdateGamification?: Parameters<typeof Dashboard>[0]['onUpdateGamification'];
   onReset?: Parameters<typeof Dashboard>[0]['onReset'];
   onSync?: Parameters<typeof Dashboard>[0]['onSync'];
+  onUpdateProfile?: Parameters<typeof Dashboard>[0]['onUpdateProfile'];
 };
 
 const renderDashboard = (over: Over = {}) => {
-  const { gamification, onUpdateGamification, onReset, onSync, ...ctx } = over;
+  const { gamification, onUpdateGamification, onReset, onSync, onUpdateProfile, ...ctx } = over;
   return {
     user: userEvent.setup(),
     ...renderWithApp(
@@ -38,6 +39,7 @@ const renderDashboard = (over: Over = {}) => {
         onUpdateGamification={onUpdateGamification ?? vi.fn()}
         onReset={onReset ?? vi.fn()}
         onSync={onSync ?? vi.fn().mockResolvedValue({ added: 0 })}
+        onUpdateProfile={onUpdateProfile ?? vi.fn()}
       />,
       { weightHistory: [aWeightEntry({ kg: 76, isBaseline: true })], ...ctx },
     ),

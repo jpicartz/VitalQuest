@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { GamificationState } from '../types';
+import { GamificationState, UserProfile } from '../types';
 import { PlanDisplay } from './PlanDisplay';
 import { Button } from './ui/Button';
 import { NutritionTracker } from './NutritionTracker';
@@ -14,6 +14,7 @@ import { AchievementsPanel } from './panels/AchievementsPanel';
 import { StatsPanel } from './panels/StatsPanel';
 import { UnitPreference } from './panels/UnitPreference';
 import { SyncPanel } from './panels/SyncPanel';
+import { EditProfilePanel } from './panels/EditProfilePanel';
 import { CoachTabPanel } from './panels/CoachTabPanel';
 import { SegmentedControl } from './ui/SegmentedControl';
 import { useProfile } from '../contexts/ProfileContext';
@@ -33,6 +34,8 @@ interface DashboardProps {
   onReset: () => void;
   /** One pull-merge-push cycle; resolves with what arrived from the other device. */
   onSync: (code: string) => Promise<{ added: number }>;
+  /** Applies a profile edit from today forward. */
+  onUpdateProfile: (patch: Partial<UserProfile>) => void;
 }
 
 export type TabId = 'today' | 'body' | 'goal' | 'coach';
@@ -50,6 +53,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onUpdateGamification,
   onReset,
   onSync,
+  onUpdateProfile,
 }) => {
   const { plan } = useProfile();
   // The header's denominator is a target, so it follows the same source as
@@ -253,6 +257,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
 
           <div className="space-y-6">
+            <EditProfilePanel onSave={onUpdateProfile} />
             <PlanDisplay plan={plan} />
             <AchievementsPanel gamification={gamification} />
             <StatsPanel gamification={gamification} />

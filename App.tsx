@@ -15,6 +15,7 @@ import { toISODateString, isSameISODate, timestampForISODate } from './utils/dat
 import { updateStreak, resetQuestsIfNewDay } from './utils/streakUtils';
 import { syncNow, savedCode, saveCode, takeCodeFromUrl } from './services/syncService';
 import type { SyncData } from './utils/syncMerge';
+import { recordProfileChange, affectsTargets, type ProfileSnapshot } from './utils/profileHistory';
 import { checkBadges } from './utils/badgeUtils';
 import { computeMicroScore } from './utils/nutritionAggregates';
 import { calculateMetrics } from './utils/metricsUtils';
@@ -52,6 +53,10 @@ const App: React.FC = () => {
   // Ids this device has deleted, and when. Carried in the sync blob so the
   // other device learns about the deletion instead of restoring the entry.
   const [deletedIds, setDeletedIds] = useState<Record<string, number>>({});
+
+  // Superseded profiles, so a day resolves against what was in force when it
+  // was logged rather than against whatever the settings say today.
+  const [profileHistory, setProfileHistory] = useState<ProfileSnapshot[]>([]);
 
   // Null while saving works. Set when a write fails so the UI can say so.
   const [storageFailure, setStorageFailure] = useState<StorageFailure | null>(null);
@@ -116,6 +121,7 @@ const App: React.FC = () => {
           setRecipes(parsed.recipes || []);
           setExerciseLogs(parsed.exerciseLogs || []);
           setDeletedIds(parsed.deletedIds || {});
+          setProfileHistory(parsed.profileHistory || []);
           setView('dashboard');
         }
       } catch (e) {
@@ -138,9 +144,10 @@ const App: React.FC = () => {
   const snapshot = useCallback((): SyncData => ({
     profile, metrics, plan, gamification, foodLogs,
     waterLog, weightHistory, favouriteFoods, lifetimeQuestsCompleted, exerciseLogs, recipes,
-    weightGoal, deletedIds,
+    weightGoal, deletedIds, profileHistory,
   }), [profile, metrics, plan, gamification, foodLogs, waterLog, weightHistory,
-       favouriteFoods, lifetimeQuestsCompleted, exerciseLogs, recipes, weightGoal, deletedIds]);
+       favouriteFoods, lifetimeQuestsCompleted, exerciseLogs, recipes, weightGoal,
+       deletedIds, profileHistory]);
 
   /**
    * Remember that something was deleted.
@@ -149,6 +156,25 @@ const App: React.FC = () => {
    * still holds the entry, so the merge restores it and pushes it back, and
    * the deletion is undone everywhere. Every delete handler records here.
    */
+  /**
+   * Apply a profile edit from today forward.
+   *
+   * The previous profile is kept so past days keep the targets they were
+   * logged against, and `metrics` is recomputed because BMI and BMR follow
+   * these fields — the bug that left metrics frozen at onboarding weight.
+   */
+  const handleUpdateProfile = useCallback((patch: Partial<UserProfile>) => {
+    setProfile(prev => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      if (affectsTargets(prev, next)) {
+        setProfileHistory(h => recordProfileChange(h, prev, toISODateString()));
+      }
+      setMetrics(calculateMetrics(next));
+      return next;
+    });
+  }, []);
+
   const recordDeletion = useCallback((...ids: string[]) => {
     const at = Date.now();
     setDeletedIds(prev => {
@@ -170,6 +196,7 @@ const App: React.FC = () => {
   /** Apply a merged snapshot back into state. Used after every sync. */
   const applySnapshot = useCallback((data: SyncData) => {
     setDeletedIds((data.deletedIds ?? {}) as Record<string, number>);
+    setProfileHistory((data.profileHistory ?? []) as ProfileSnapshot[]);
     // A first sync onto a NEW device is the whole point of the feature, and
     // that device is sitting on the onboarding form. Restoring the profile
     // without leaving that form meant the data arrived, was saved, and the
@@ -515,6 +542,7 @@ const App: React.FC = () => {
                   onUpdateGamification={handleUpdateGamification}
                   onReset={handleReset}
                   onSync={handleSync}
+                  onUpdateProfile={handleUpdateProfile}
                 />
               </LogsProvider>
             </ProfileProvider>

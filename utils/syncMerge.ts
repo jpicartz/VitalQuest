@@ -38,6 +38,8 @@ export interface SyncData {
    * pushes it back — your deletion is undone on BOTH devices.
    */
   deletedIds?: Record<string, number>;
+  /** Superseded profiles, so past days keep the targets they were logged against. */
+  profileHistory?: unknown[];
 }
 
 export interface SyncEnvelope {
@@ -178,6 +180,10 @@ export const mergeSyncData = (
       // only the newer one. Fixing that properly needs per-field timestamps the
       // schema does not have; it is a known limit, not an oversight.
       waterLog: pick(local.waterLog, r.waterLog),
+      // Union by the day a profile stopped applying. Each device may have
+      // edited on different days and both edits are real history.
+      profileHistory: unionBy('until', local.profileHistory, r.profileHistory, keepFirst)
+        .sort((a, b) => String(a.until).localeCompare(String(b.until))),
       // XP only ever goes up, so the larger value is the safe merge — taking
       // the newer device's would hand back levels the user already earned.
       gamification: mergeGamification(local.gamification, r.gamification, remoteIsNewer),

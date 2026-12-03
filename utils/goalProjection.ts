@@ -1,4 +1,5 @@
 import { UserProfile, WeightEntry, StoredWeightGoal, MacroTargets } from '../types';
+import { profileForDate, type ProfileSnapshot } from './profileHistory';
 import { calculateMetrics, macrosFor } from './metricsUtils';
 import { toISODateString, parseISODate } from './dateUtils';
 import { WeightUnit, toDisplayWeight } from './units';
@@ -242,18 +243,23 @@ export const targetsForDate = (
   goal: StoredWeightGoal | null,
   forDateISO: string,
   history: WeightEntry[] = [],
+  profileHistory: ProfileSnapshot[] = [],
 ): MacroTargets => {
-  const base = calculateMetrics(profile);
+  // Editing your activity level today must not re-score last Tuesday. A day
+  // resolves against the profile that was in force when it was logged, the
+  // same rule `goal.setOn` already applies to weight goals below.
+  const effective = profileForDate(profile, profileHistory, forDateISO);
+  const base = calculateMetrics(effective);
   const maintenance: MacroTargets = { calories: base.tdee, ...base.macros };
 
   if (!goal) return maintenance;
   // ISO dates compare correctly as strings, so no parsing is needed here.
   if (forDateISO < goal.setOn) return maintenance;
 
-  const projection = projectGoal(profile, goal, history, forDateISO);
+  const projection = projectGoal(effective, goal, history, forDateISO);
   if (!projection.ok) return maintenance;
 
-  return { calories: projection.dailyCalories, ...macrosFor(profile, projection.dailyCalories) };
+  return { calories: projection.dailyCalories, ...macrosFor(effective, projection.dailyCalories) };
 };
 
 /**

@@ -100,12 +100,37 @@ describe('calculateMetrics — BMI', () => {
 });
 
 describe('calculateMetrics — macro targets', () => {
-  it('sets protein at 1.6 g/kg by default', () => {
-    expect(calculateMetrics(profile()).macros.protein).toBe(128); // 80 * 1.6
+  it('sets protein at 1.8 g/kg for general health', () => {
+    expect(calculateMetrics(profile()).macros.protein).toBe(144); // 80 * 1.8
   });
 
-  it('raises protein to 2.0 g/kg for muscle gain', () => {
-    expect(calculateMetrics(profile({ goal: Goal.MuscleGain })).macros.protein).toBe(160);
+  it('gives a DEFICIT the most protein, not the least', () => {
+    // The rule this replaces handed Muscle Gain 2.0 and everything else 1.6,
+    // so Fat Loss got the smallest allowance in the app. Requirements go UP in
+    // a deficit, because that is when protein is protecting lean mass.
+    const cutting = calculateMetrics(profile({ goal: Goal.FatLoss })).macros.protein;
+    const maintaining = calculateMetrics(profile()).macros.protein;
+    expect(cutting).toBeGreaterThan(maintaining);
+    expect(cutting).toBe(176); // 80 * 2.2, which is ~1 g/lb
+  });
+
+  it('matches muscle gain to fat loss at 2.2 g/kg', () => {
+    expect(calculateMetrics(profile({ goal: Goal.MuscleGain })).macros.protein).toBe(176);
+  });
+
+  it('lets an explicit override beat the goal default', () => {
+    // The injury case: eat less, keep protein high.
+    const m = calculateMetrics(profile({ goal: Goal.FatLoss, proteinPerKg: 2.6 }));
+    expect(m.macros.protein).toBe(208); // 80 * 2.6
+  });
+
+  it('ignores a nonsensical override rather than producing a nonsense target', () => {
+    for (const bad of [0, -1, NaN, undefined]) {
+      const m = calculateMetrics(profile({ goal: Goal.FatLoss, proteinPerKg: bad as number }));
+      expect(m.macros.protein).toBe(176);
+    }
+    // And caps an absurd one rather than trusting it.
+    expect(calculateMetrics(profile({ proteinPerKg: 99 })).macros.protein).toBe(320); // capped at 4 g/kg
   });
 
   it('sets fat at 25% of calories', () => {
