@@ -318,3 +318,64 @@ browsers never send to a server, so the key does not transit even during setup.
 **Reverse this if** sharing with a clinician becomes the point. That needs
 server-readable data and therefore real accounts, and it is a different product
 with a different privacy story — not an extension of this one.
+
+---
+
+## 15. Nutrient targets are the person's, not the label's
+
+**Decision.** `NUTRIENT_INFO.targetVal` keeps the FDA Daily Value, and
+`data/nutrientTargets.ts` resolves the actual target for a given age and sex.
+Every surface — the score, the tiles, body systems, the gaps list, most-missed
+— goes through `targetFor()`.
+
+**Why.** The table was the DV set almost exactly, which is a coherent standard
+and was honestly labelled "% DV". But the DV is a *labelling* number, set near
+the highest requirement across all groups so a label never understates anyone.
+Used as a personal target it is wrong in both directions.
+
+**Iron is the case that forced it.** The DV is 18 mg — a menstruating woman's
+requirement. An adult man needs 8 mg. Scored against the DV he needs 2.25x his
+actual requirement to reach 100%, so he reads as chronically iron-deficient
+whatever he eats, and "most missed nutrients" sends him after a problem he does
+not have. Same shape as §11's Copper bug: a plausible-looking percentage that
+is simply measuring the wrong thing.
+
+**Choices inside it:**
+
+- **Sex unstated takes the higher of the two.** Understating a requirement for
+  someone who declined to answer is the worse error. It is the same reasoning
+  the DV itself uses.
+- **Ceilings are never personalised.** Sodium and sugar are limits, not
+  requirements, and a personalised limit would be the app deciding how much of
+  something harmful is fine for you. Guarded in code, not just by omission.
+- **The labels changed to "% of target".** Once the number is not the Daily
+  Value, calling it DV is the app stating something untrue about itself.
+
+**Reverse this if** the app ever needs to match a printed label exactly — then
+the DV is the right number and personalisation is the wrong one.
+
+---
+
+## 16. A profile edit applies forward, never backward
+
+**Decision.** Changing activity, goal, age, height or the protein override
+records the superseded profile with the day it stopped applying
+(`utils/profileHistory.ts`). `targetsForDate` resolves each day against the
+profile in force when it was logged.
+
+**Why.** Recomputing everything is simpler, and wrong: a day you hit perfectly
+last week would become a miss because of a setting changed today. The targets a
+day was measured against are part of what happened. This is the rule `goal.setOn`
+already applied to weight goals, extended to the profile.
+
+**Snapshots record what was replaced, not what replaced it**, so no onboarding
+date is needed — anything a snapshot does not cover is the current profile. Only
+an edit that moves a number creates one; a snapshot per kg/lbs toggle would grow
+the synced blob and make every past day resolve through a chain of identical
+profiles.
+
+**Also corrected here:** protein was `MuscleGain ? 2.0 : 1.6` g/kg, which gave a
+deficit the *smallest* allowance in the app. Requirements go up in a deficit,
+because that is when protein is protecting lean mass. Now 2.2 g/kg for Fat Loss
+and Muscle Gain — 2.2 g/kg is almost exactly 1 g/lb — and 1.8 otherwise, with a
+per-profile override capped at 4 g/kg.

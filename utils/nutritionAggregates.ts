@@ -1,6 +1,8 @@
 import { MealLog } from '../types';
 import { toISODateString, isSameISODate } from './dateUtils';
 import { NUTRIENT_INFO, MICRO_KEYS } from '../data/nutrientData';
+import { targetFor } from '../data/nutrientTargets';
+import type { UserProfile } from '../types';
 
 /** Canonical priority micronutrients used for the score and snapshot bar. */
 export const PRIORITY_MICROS = [
@@ -58,23 +60,30 @@ export const computeConsumedMicros = (
  * passing unfiltered logs would have made the headline score disagree with the
  * tiles underneath it, silently.
  */
-export const scoreFromConsumed = (consumed: Record<string, number>): number => {
+export const scoreFromConsumed = (
+  consumed: Record<string, number>,
+  profile?: UserProfile,
+): number => {
   let totalRatio = 0;
   let count = 0;
   PRIORITY_MICROS.forEach(key => {
-    const info = NUTRIENT_INFO[key];
-    if (!info?.targetVal) return;
+    // Personalised where sex or age changes the requirement; otherwise the
+    // same number as before. Omitting the profile keeps the label value, so
+    // every existing caller behaves exactly as it did.
+    const target = targetFor(key, profile);
+    if (!target) return;
     // Clamp each ratio to 0..1 — Math.min alone lets a negative value through
     // and drags the whole score below zero.
-    const ratio = (consumed[key] || 0) / info.targetVal;
+    const ratio = (consumed[key] || 0) / target;
     totalRatio += Math.max(0, Math.min(ratio, 1));
     count++;
   });
   return count === 0 ? 0 : Math.round((totalRatio / count) * 100);
 };
 
-export const computeMicroScore = (logs: MealLog[], dateISO?: string): number =>
-  scoreFromConsumed(computeConsumedMicros(logs, dateISO));
+export const computeMicroScore = (
+  logs: MealLog[], dateISO?: string, profile?: UserProfile,
+): number => scoreFromConsumed(computeConsumedMicros(logs, dateISO), profile);
 
 export interface DailyNutritionSummary {
   label: string;
@@ -281,6 +290,7 @@ export const mostMissedNutrients = (
   logs: MealLog[],
   dateKeys: string[],
   limit = 5,
+  profile?: UserProfile,
 ): MissedNutrient[] => {
   const stats = new Map<string, { missed: number; pctSum: number }>();
   let daysLogged = 0;
@@ -293,8 +303,9 @@ export const mostMissedNutrients = (
     const consumed = computeConsumedMicros(dayLogs);
     for (const nutrient of MICRO_KEYS) {
       const info = NUTRIENT_INFO[nutrient];
-      if (!info?.targetVal || info.direction === 'ceiling') continue;
-      const pct = (Number(consumed[nutrient]) || 0) / info.targetVal;
+      const target = targetFor(nutrient, profile);
+      if (!target || info?.direction === 'ceiling') continue;
+      const pct = (Number(consumed[nutrient]) || 0) / target;
       const entry = stats.get(nutrient) ?? { missed: 0, pctSum: 0 };
       entry.pctSum += pct;
       if (pct < MISSED_THRESHOLD) entry.missed++;

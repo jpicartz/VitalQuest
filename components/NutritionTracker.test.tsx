@@ -228,10 +228,13 @@ describe('a ceiling nutrient is never presented as a goal', () => {
     expect(within(tile).getByText(/150% of limit/)).toBeInTheDocument();
   });
 
-  it('still reads % DV for an ordinary goal nutrient', () => {
+  it('still reads as a share of target for an ordinary goal nutrient', () => {
     renderWithApp(<NutritionTracker view="analysis" />, saltyDay);
     const tile = screen.getByTitle('Potassium').closest('button')!;
-    expect(within(tile).getByText(/6% DV/)).toBeInTheDocument();
+    // "DV" would now be untrue: targets are personalised to age and sex, so
+    // they are no longer the label Daily Value for most people.
+    expect(within(tile).getByText(/% of target/)).toBeInTheDocument();
+    expect(within(tile).queryByText(/% DV/)).not.toBeInTheDocument();
   });
 
   it('calls the ceiling a limit in the detail sheet, and does not suggest eating it', async () => {

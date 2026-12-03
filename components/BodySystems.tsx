@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { MacroTargets } from '../types';
+import { MacroTargets, UserProfile } from '../types';
 import { NUTRIENT_INFO } from '../data/nutrientData';
 import {
   BodySystemScore, NutrientContribution, ConsumedMacros,
@@ -19,6 +19,12 @@ interface BodySystemsProps {
   targets: MacroTargets;
   /** Opens the coach anchored to a specific finding. */
   onAskCoach?: (system: BodySystemScore, all: BodySystemScore[]) => void;
+  /**
+   * Used only to resolve per-person nutrient targets. Optional so this stays a
+   * presentational component that renders what it is handed — reading it from
+   * context instead would make every test of this component need a provider.
+   */
+  profile?: UserProfile;
 }
 
 /** Colour follows the band, so a glance reads before any number does. */
@@ -80,9 +86,9 @@ const ContributionRow: React.FC<{ c: NutrientContribution }> = ({ c }) => {
  * and leads with the shared cause. The order carries information; a fixed
  * declaration order carried none.
  */
-export const BodySystems: React.FC<BodySystemsProps> = ({ consumedMicros, consumedMacros, targets, onAskCoach }) => {
+export const BodySystems: React.FC<BodySystemsProps> = ({ consumedMicros, consumedMacros, targets, profile, onAskCoach }) => {
   const [open, setOpen] = useState<BodySystemScore | null>(null);
-  const systems = computeBodySystems(consumedMicros, targets, consumedMacros);
+  const systems = computeBodySystems(consumedMicros, targets, consumedMacros, profile);
 
   const ranked = [...systems].sort((a, b) => a.score - b.score);
   const [weakest, ...rest] = ranked;

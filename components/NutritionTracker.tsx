@@ -11,6 +11,7 @@ import { Button } from './ui/Button';
 import { MetricChipRail, metricsFromFood, metricsFromWater, type Metric } from './ui/MetricChip';
 import { StatTile } from './ui/StatTile';
 import { NUTRIENT_INFO, MICRO_KEYS } from '../data/nutrientData';
+import { targetFor } from '../data/nutrientTargets';
 import { parseFoodLog, suggestMeals } from '../services/claudeService';
 import { getLastNDaysSummaries, getWeeklyMacroTotals, computeConsumedMicros, sumMacros, scoreFromConsumed, weightOnDate, averagesForRange, mostMissedNutrients, PRIORITY_MICROS } from '../utils/nutritionAggregates';
 import { toISODateString, addDaysISO, formatNavigatorLabel } from '../utils/dateUtils';
@@ -99,7 +100,7 @@ export const NutritionTracker: React.FC<NutritionTrackerProps> = ({ view }) => {
   // at 7 days and shaped for the model rather than the screen.
   const rangeAverages = useMemo(() => averagesForRange(trendDailySummaries), [trendDailySummaries]);
   const missedNutrients = useMemo(
-    () => mostMissedNutrients(allFoodLogs, trendDailySummaries.map((d) => d.dateKey), 5),
+    () => mostMissedNutrients(allFoodLogs, trendDailySummaries.map((d) => d.dateKey), 5, profile),
     [allFoodLogs, trendDailySummaries],
   );
 
@@ -172,13 +173,14 @@ const isViewingToday = selectedDate === toISODateString();
   // this called computeMicroScore(logs, selectedDate) while the tiles used an
   // unfiltered aggregation; they agreed only because `logs` arrives
   // pre-filtered by App. One of them changing would have been invisible.
-  const microScore = scoreFromConsumed(consumedMicros);
+  const microScore = scoreFromConsumed(consumedMicros, profile);
 
   // Find "nailed" nutrients (>= 100% of target)
   const nailedNutrients = MICRO_KEYS
     .filter(key => {
       const info = NUTRIENT_INFO[key];
-      if (!info || !info.targetVal) return false;
+      const target = targetFor(key, profile);
+      if (!info || !target) return false;
       // Ceilings are excluded. `current >= target` means the OPPOSITE thing for
       // them, so a day at 3450mg sodium and 60g sugar was listed under
       // "You're nailing these" — the app congratulating someone for being 50%
@@ -186,15 +188,16 @@ const isViewingToday = selectedDate === toISODateString();
       // surface the tile fix did not touch.
       if (info.direction === 'ceiling') return false;
       const current = consumedMicros[key] || 0;
-      return current >= info.targetVal;
+      return current >= target;
     });
 
   // Priority nutrients below 50% of daily target
   const nutrientGaps = PRIORITY_MICROS.flatMap((key) => {
     const info = NUTRIENT_INFO[key];
-    if (!info?.targetVal) return [];
+    const target = targetFor(key, profile);
+    if (!target) return [];
     const current = consumedMicros[key] || 0;
-    const pct = Math.round((current / info.targetVal) * 100);
+    const pct = Math.round((current / target) * 100);
     if (pct >= 50) return [];
     return [{
       key,
@@ -814,7 +817,7 @@ const isViewingToday = selectedDate === toISODateString();
                           <div className="nums text-sm font-bold text-fat">
                             {m.daysMissed}<span className="text-fg-mute font-medium"> of {m.daysLogged}</span>
                           </div>
-                          <div className="nums text-[11px] text-fg-mute">avg {m.avgPct}% DV</div>
+                          <div className="nums text-[11px] text-fg-mute">avg {m.avgPct}% of target</div>
                         </div>
                       </li>
                     ))}
@@ -852,6 +855,7 @@ const isViewingToday = selectedDate === toISODateString();
              consumedMicros={consumedMicros}
              consumedMacros={consumedMacros}
              targets={targets}
+             profile={profile}
              onAskCoach={(subject, systems) => setCoach({ subject, systems })}
            />
 
@@ -909,9 +913,10 @@ const isViewingToday = selectedDate === toISODateString();
                <div className="space-y-4">
                  {PRIORITY_MICROS.map((key) => {
                    const info = NUTRIENT_INFO[key];
-                   if (!info?.targetVal) return null;
+                   const rowTarget = targetFor(key, profile);
+                   if (!rowTarget) return null;
                    const current = consumedMicros[key] || 0;
-                   const pct = Math.round((current / info.targetVal) * 100);
+                   const pct = Math.round((current / rowTarget) * 100);
                    const barPct = Math.min(pct, 100);
                    const colorClass =
                      pct >= 80 ? 'bg-nutri' : pct >= 40 ? 'bg-spark' : 'bg-fat';
@@ -927,7 +932,7 @@ const isViewingToday = selectedDate === toISODateString();
                            {info.unit}
                            <span className="mx-1 text-fg-mute">·</span>
                            <span className={`font-bold ${pct >= 80 ? 'text-nutri' : pct >= 40 ? 'text-spark' : 'text-fat'}`}>
-                             {pct}% DV
+                             {pct}% of target
                            </span>
                          </span>
                        </div>
@@ -1083,12 +1088,15 @@ const isViewingToday = selectedDate === toISODateString();
                <ProgressBar label="Protein" current={consumedMacros.protein} target={targets.protein} unit="g" colorClass="bg-protein" />
                <ProgressBar label="Carbohydrates" current={consumedMacros.carbs} target={targets.carbs} unit="g" colorClass="bg-carbs" />
                <ProgressBar label="Fats" current={consumedMacros.fat} target={targets.fat} unit="g" colorClass="bg-fat" />
-               <ProgressBar label="Fiber" current={consumedMicros["Fiber"] || 0} target={NUTRIENT_INFO["Fiber"].targetVal || 28} unit="g" colorClass="bg-nutri" />
+               <ProgressBar label="Fiber" current={consumedMicros["Fiber"] || 0} target={targetFor("Fiber", profile)} unit="g" colorClass="bg-nutri" />
              </Card>
              </div>
            </div>
 
-           <Card title="Micronutrient Breakdown">
+           <Card
+              title="Micronutrient Breakdown"
+              description="Targets are set for your age and sex, not the one-size label value."
+           >
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                  {/* Fiber is excluded because it has its own progress bar above,
                      with the macros where it belongs — not because it is
@@ -1098,7 +1106,7 @@ const isViewingToday = selectedDate === toISODateString();
                  {MICRO_KEYS.filter(k => k !== 'Fiber').map(key => {
                     const amount = Number(consumedMicros[key] || 0);
                     const info = NUTRIENT_INFO[key];
-                    const target = info.targetVal;
+                    const target = targetFor(key, profile);
                     const pct = target ? Math.round((amount / target) * 100) : 0;
                     // A ceiling is not a goal. Sodium at 150% means 50% OVER the
                     // limit, and rendering that as "150% DV" in success-green
@@ -1113,7 +1121,7 @@ const isViewingToday = selectedDate === toISODateString();
                          <div className="nums text-lg font-bold text-fg">{amount > 0 ? Math.round(amount * 10) / 10 : '-'}<span className="text-xs font-normal text-fg-soft ml-1">{info.unit}</span></div>
                          {target && amount > 0 && (
                            <div className={`nums text-[10px] font-bold mt-1 ${over ? 'text-fat' : 'text-nutri'}`}>
-                             {pct}%{isCeiling ? ' of limit' : ' DV'}
+                             {pct}%{isCeiling ? ' of limit' : ' of target'}
                            </div>
                          )}
                       </button>

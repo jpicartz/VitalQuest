@@ -1,5 +1,7 @@
 import { MacroTargets } from '../types';
 import { NUTRIENT_INFO } from '../data/nutrientData';
+import { targetFor } from '../data/nutrientTargets';
+import type { UserProfile } from '../types';
 
 /**
  * Body-system nutrient support.
@@ -128,13 +130,15 @@ const MACRO_TARGET_KEYS: Record<string, keyof MacroTargets> = {
 export const nutrientPct = (
   nutrient: string,
   consumed: Record<string, number>,
-  targets: MacroTargets
+  targets: MacroTargets,
+  profile?: UserProfile,
 ): NutrientContribution | null => {
   const info = NUTRIENT_INFO[nutrient];
   const macroKey = MACRO_TARGET_KEYS[nutrient];
 
-  // Macros live on MacroTargets (per-user), micros on NUTRIENT_INFO (fixed RDA).
-  const target = macroKey ? Number(targets?.[macroKey]) : info?.targetVal;
+  // Macros live on MacroTargets (per-user); micros resolve through targetFor,
+  // which personalises the ones where sex or age changes the requirement.
+  const target = macroKey ? Number(targets?.[macroKey]) : targetFor(nutrient, profile);
   if (!target || !Number.isFinite(target) || target <= 0) return null;
 
   const amount = Number(consumed[nutrient]) || 0;
@@ -174,7 +178,8 @@ export interface ConsumedMacros {
 export const computeBodySystems = (
   consumedMicros: Record<string, number>,
   targets: MacroTargets,
-  consumedMacros: ConsumedMacros
+  consumedMacros: ConsumedMacros,
+  profile?: UserProfile,
 ): BodySystemScore[] => {
   const consumed: Record<string, number> = {
     ...consumedMicros,
@@ -197,7 +202,7 @@ export const computeBodySystems = (
     const systemHasIntake = system.nutrients.some((n) => (Number(consumed[n]) || 0) > 0);
 
     const contributions = system.nutrients
-      .map((n) => nutrientPct(n, consumed, targets))
+      .map((n) => nutrientPct(n, consumed, targets, profile))
       .filter((c): c is NutrientContribution => c !== null)
       .map((c) => (systemHasIntake ? c : { ...c, pct: 0 }))
       .sort((a, b) => a.pct - b.pct);
